@@ -1,0 +1,161 @@
+// Digital Vehicle Inspection (DVI) platform + digital service history.
+//
+// SQLite for instant local setup. The schema is PostgreSQL-compatible:
+// to move to production, change provider to "postgresql" and optionally
+// replace the string "enum" fields with native enums (allowed values are listed
+// in comments; in code they are validated by Zod and typed in src/lib/constants.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Repair shop — the B2B SaaS tenant
+model Station {
+  id               String   @id @default(cuid())
+  name             String
+  phone            String
+  address          String
+  subscriptionPlan String   @default("FREE") // FREE | PRO
+  createdAt        DateTime @default(now())
+
+  users       User[]
+  clients     Client[]
+  inspections Inspection[]
+  messages    OutboundMessage[]
+}
+
+/// Shop staff member
+model User {
+  id           String   @id @default(cuid())
+  stationId    String
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("MECHANIC") // ADMIN | MECHANIC
+  createdAt    DateTime @default(now())
+
+  station     Station      @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  inspections Inspection[]
+
+  @@index([stationId])
+}
+
+/// Vehicle owner (belongs to a specific shop)
+model Client {
+  id        String   @id @default(cuid())
+  stationId String
+  name      String
+  phone     String // normalized: "+14155550123"
+  email     String?
+  createdAt DateTime @default(now())
+
+  station  Station   @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  vehicles Vehicle[]
+
+  @@index([stationId])
+  @@index([phone])
+}
+
+model Vehicle {
+  id           String   @id @default(cuid())
+  clientId     String
+  make         String
+  model        String
+  year         Int?
+  licensePlate String // normalized: upper case, no spaces
+  vin          String?
+  /// Secret token giving the customer access to the vehicle's full service history
+  accessToken  String   @unique
+  createdAt    DateTime @default(now())
+
+  client      Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  inspections Inspection[]
+  reminders   Reminder[]
+
+  @@index([clientId])
+  @@index([licensePlate])
+}
+
+model Inspection {
+  id                 String    @id @default(cuid())
+  vehicleId          String
+  stationId          String
+  mechanicId         String
+  status             String    @default("DRAFT") // DRAFT | COMPLETED
+  inspectionDate     DateTime  @default(now())
+  mileage            Int?
+  nextServiceDate    DateTime?
+  nextServiceMileage Int?
+  summary            String?
+  /// Secret Magic Link token for a specific report
+  shareToken         String    @unique
+  completedAt        DateTime?
+  createdAt          DateTime  @default(now())
+
+  vehicle   Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  station   Station          @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  mechanic  User             @relation(fields: [mechanicId], references: [id])
+  items     InspectionItem[]
+  reminders Reminder[]
+
+  @@index([stationId, status])
+  @@index([vehicleId, status])
+}
+
+model InspectionItem {
+  id            String  @id @default(cuid())
+  inspectionId  String
+  category      String // ENGINE | BRAKES | SUSPENSION | FLUIDS | ELECTRICAL | TIRES
+  title         String
+  severity      String? // GREEN | YELLOW | RED; null = not checked yet
+  comment       String?
+  photoUrl      String?
+  estimatedCost Int? // in whole currency units (e.g. dollars)
+  sortOrder     Int     @default(0)
+
+  inspection Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  @@index([inspectionId])
+}
+
+model Reminder {
+  id           String    @id @default(cuid())
+  vehicleId    String
+  inspectionId String?
+  type         String // NEXT_SERVICE | DEFERRED_REPAIR
+  dueDate      DateTime
+  message      String
+  status       String    @default("PENDING") // PENDING | SENT
+  channel      String    @default("SMS") // EMAIL | SMS
+  sentAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  vehicle    Vehicle     @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  inspection Inspection? @relation(fields: [inspectionId], references: [id], onDelete: SetNull)
+
+  @@index([status, dueDate])
+  @@index([vehicleId])
+}
+
+/// Outbound message log (email/SMS). In dev mode messages
+/// are only printed to the console and stored here.
+model OutboundMessage {
+  id           String   @id @default(cuid())
+  stationId    String
+  channel      String // EMAIL | SMS
+  recipient    String
+  subject      String?
+  body         String
+  inspectionId String?
+  reminderId   String?
+  createdAt    DateTime @default(now())
+
+  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@index([stationId, createdAt])
+}
