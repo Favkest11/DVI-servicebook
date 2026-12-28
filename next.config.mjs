@@ -2,6 +2,11 @@
 const nextConfig = {
   // ESLint is not part of the MVP; TypeScript checking during build stays enabled.
   eslint: { ignoreDuringBuilds: true },
+  // Prisma loads its WebAssembly query compiler from disk at run time. Next.js does not
+  // notice that dependency, so without this line the file is missing on serverless hosting.
+  outputFileTracingIncludes: {
+    '/**': ['./node_modules/.prisma/client/*.wasm'],
+  },
   async headers() {
     return [
       {
