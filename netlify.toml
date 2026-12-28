@@ -1,0 +1,7 @@
+[build]
+  # Applies new database migrations, then builds the app
+  command = "prisma migrate deploy && next build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"

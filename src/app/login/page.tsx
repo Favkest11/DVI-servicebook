@@ -27,9 +27,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="rounded-2xl bg-white p-6 shadow-xl">
           <LoginForm next={target} />
         </div>
-        <p className="mt-6 text-center text-xs text-white/60">
-          Customers open their report from the link they receive — no sign-up needed.
-        </p>
+        <form action="/api/auth/demo" method="post" className="mt-6 text-center text-sm text-white/80">
+          <input type="hidden" name="lang" value="en" />
+          No account?{' '}
+          <button className="py-2 font-semibold text-white underline underline-offset-4">Open the demo</button>
+        </form>
       </div>
     </main>
   );

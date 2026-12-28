@@ -1,80 +1,44 @@
-import { promises as fs } from 'fs';
-import path from 'path';
+import { prisma } from './prisma';
 
 /**
- * File storage abstraction. Currently the local disk; files are served
- * via /api/files/<key>. For S3 / Supabase Storage, implement
- * this interface (put -> return a public/signed URL) and swap `storage`.
- *
- * Why not public/uploads: `next start` only serves files that were in
- * public at build time — photos uploaded later would not be reachable.
+ * File storage abstraction. Photos are kept in PostgreSQL and served via
+ * /api/files/<key>. Serverless hosting has no persistent disk, and photos are
+ * downscaled in the browser first, so the database is enough for a small shop.
+ * To move to S3 / Supabase Storage, implement this interface and swap `storage`.
  */
 export interface StorageDriver {
-  /** Stores the file and returns a URL for display */
+  /** Stores the file and returns a URL for display. The key starts with the shop id. */
   put(key: string, data: Buffer, contentType: string): Promise<string>;
-  get(key: string): Promise<{ data: Buffer; contentType: string } | null>;
+  get(key: string): Promise<{ data: Uint8Array; contentType: string } | null>;
   remove(key: string): Promise<void>;
   /** Key for a URL if the file belongs to this storage (otherwise null — e.g. demo photos) */
   keyFromUrl(url: string): string | null;
 }
 
 const KEY_RE = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*\.(jpg|png|webp)$/;
-const CONTENT_TYPES: Record<string, string> = {
-  jpg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-};
+const PREFIX = '/api/files/';
 
-class LocalDiskStorage implements StorageDriver {
-  private readonly root: string;
-  private readonly prefix = '/api/files/';
+export const storage: StorageDriver = {
+  async put(key, data, contentType) {
+    if (!KEY_RE.test(key)) throw new Error(`Invalid file key: ${key}`);
+    const stationId = key.slice(0, key.indexOf('/'));
+    await prisma.photo.create({ data: { key, stationId, contentType, data: new Uint8Array(data) } });
+    return PREFIX + key;
+  },
 
-  constructor(root: string) {
-    this.root = path.resolve(root);
-  }
-
-  private resolve(key: string): string | null {
+  async get(key) {
     if (!KEY_RE.test(key)) return null;
-    const full = path.resolve(this.root, key);
-    // path traversal protection
-    if (!full.startsWith(this.root + path.sep)) return null;
-    return full;
-  }
+    return prisma.photo.findUnique({ where: { key }, select: { data: true, contentType: true } });
+  },
 
-  async put(key: string, data: Buffer): Promise<string> {
-    const full = this.resolve(key);
-    if (!full) throw new Error(`Invalid file key: ${key}`);
-    await fs.mkdir(path.dirname(full), { recursive: true });
-    await fs.writeFile(full, data);
-    return this.prefix + key;
-  }
+  async remove(key) {
+    await prisma.photo.deleteMany({ where: { key } });
+  },
 
-  async get(key: string) {
-    const full = this.resolve(key);
-    if (!full) return null;
-    try {
-      const data = await fs.readFile(full);
-      const ext = key.slice(key.lastIndexOf('.') + 1);
-      return { data, contentType: CONTENT_TYPES[ext] ?? 'application/octet-stream' };
-    } catch {
-      return null;
-    }
-  }
-
-  async remove(key: string) {
-    const full = this.resolve(key);
-    if (!full) return;
-    await fs.unlink(full).catch(() => undefined);
-  }
-
-  keyFromUrl(url: string): string | null {
-    return url.startsWith(this.prefix) ? url.slice(this.prefix.length) : null;
-  }
-}
-
-export const storage: StorageDriver = new LocalDiskStorage(
-  process.env.UPLOAD_DIR ?? path.join(process.cwd(), 'uploads'),
-);
+  keyFromUrl(url) {
+    return url.startsWith(PREFIX) ? url.slice(PREFIX.length) : null;
+  },
+};
 
 /** Detect the image type by signature (don't trust the browser's MIME type). */
 export function detectImage(buf: Buffer): { ext: 'jpg' | 'png' | 'webp'; mime: string } | null {

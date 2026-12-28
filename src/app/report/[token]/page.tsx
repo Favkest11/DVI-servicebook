@@ -39,6 +39,14 @@ export default async function ReportPage({ params, searchParams }: Props) {
 
   return (
     <div className="min-h-screen bg-slate-100">
+      {station.isDemo && (
+        <p className="bg-brand-50 px-4 py-2.5 text-center text-sm text-brand-900">
+          Demo report with fictional data.{' '}
+          <Link href="/dashboard" className="font-semibold underline underline-offset-2">
+            Open the shop side
+          </Link>
+        </p>
+      )}
       {/* Shop header */}
       <header className="bg-gradient-to-br from-brand-900 to-brand-700 px-4 pb-16 pt-6 text-white">
         <div className="mx-auto max-w-xl">
@@ -123,7 +131,7 @@ function InspectionReport({ inspection }: { inspection: NonNullable<ReportData['
         {/* Traffic light summary */}
         <div className="mt-3 grid grid-cols-3 gap-2">
           <SummaryTile severity="RED" count={red.length} label="urgent" />
-          <SummaryTile severity="YELLOW" count={yellow.length} label={plural(yellow.length, 'recommendation')} />
+          <SummaryTile severity="YELLOW" count={yellow.length} label="soon" />
           <SummaryTile severity="GREEN" count={green.length} label="OK" />
         </div>
 

@@ -38,7 +38,7 @@ export async function loadReport(token: string, selectedInspectionId?: string) {
       client: {
         select: {
           name: true,
-          station: { select: { name: true, phone: true, address: true } },
+          station: { select: { name: true, phone: true, address: true, isDemo: true } },
         },
       },
     },

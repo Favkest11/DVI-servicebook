@@ -46,7 +46,7 @@ export function LoginForm({ next }: { next: string }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className={inputClass}
-          placeholder="master@autocare.com"
+          placeholder="name@yourshop.com"
         />
       </div>
       <div>

@@ -1,16 +1,18 @@
 // Digital Vehicle Inspection (DVI) platform + digital service history.
 //
-// SQLite for instant local setup. The schema is PostgreSQL-compatible:
-// to move to production, change provider to "postgresql" and optionally
-// replace the string "enum" fields with native enums (allowed values are listed
-// in comments; in code they are validated by Zod and typed in src/lib/constants.ts).
+// PostgreSQL everywhere: serverless hosting (Netlify) has no persistent disk,
+// so a SQLite file cannot work there. String "enum" fields list their allowed
+// values in comments; in code they are validated by Zod and typed in src/lib/constants.ts.
 
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
+  // No native query engine: queries go through the "pg" driver (src/lib/prisma.ts).
+  // This avoids binary/platform mismatches on serverless hosting.
+  engineType = "client"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -21,12 +23,30 @@ model Station {
   phone            String
   address          String
   subscriptionPlan String   @default("FREE") // FREE | PRO
+  /// Temporary sandbox created by the "Open demo" button; deleted after 24 hours
+  isDemo           Boolean  @default(false)
   createdAt        DateTime @default(now())
 
   users       User[]
   clients     Client[]
   inspections Inspection[]
   messages    OutboundMessage[]
+  photos      Photo[]
+
+  @@index([isDemo, createdAt])
+}
+
+/// Uploaded defect photos (already downscaled in the browser, max 5 MB)
+model Photo {
+  key         String   @id
+  stationId   String
+  contentType String
+  data        Bytes
+  createdAt   DateTime @default(now())
+
+  station Station @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@index([stationId])
 }
 
 /// Shop staff member
